@@ -142,8 +142,9 @@ fun LauncherScreen(
                         totalDrag += dragAmount
                     },
                     onDragEnd = {
-                        if (totalDrag > 90f) {
-                            if (startX > size.width * 0.62f) {
+                        if (totalDrag > 75f) {
+                            if (startX > size.width * 0.55f) {
+                                com.banku.ioslauncher.system.IosAccessibilityService.instance?.dismissNotificationShade()
                                 showControlCenter = true
                             } else {
                                 showSpotlight = true
@@ -158,7 +159,7 @@ fun LauncherScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .padding(top = 8.dp)
                 .navigationBarsPadding()
         ) {
             // Top iOS Status Bar + Dynamic Island Pill

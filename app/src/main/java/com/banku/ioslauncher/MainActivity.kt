@@ -138,6 +138,13 @@ class MainActivity : ComponentActivity() {
         refreshPermissionsAndServices()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideSystemBarsImmersively()
+        }
+    }
+
     override fun onDestroy() {
         try {
             unregisterReceiver(packageChangeReceiver)
@@ -149,6 +156,10 @@ class MainActivity : ComponentActivity() {
 
     private fun hideSystemBarsImmersively() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

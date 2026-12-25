@@ -4,14 +4,17 @@ import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -35,10 +38,9 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,10 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.banku.ioslauncher.system.IosAccessibilityService
 import com.banku.ioslauncher.system.PermissionManager
 import com.banku.ioslauncher.system.SystemControlHelper
 import com.banku.ioslauncher.ui.theme.IosBlue
@@ -72,12 +76,28 @@ fun ControlCenterOverlay(
     var autoRotateOn by remember { mutableStateOf(SystemControlHelper.isAutoRotateEnabled(context)) }
     val wifiConnected = remember { SystemControlHelper.isWifiConnected(context) }
 
+    // Immediately dismiss Android/Moto notification shade if it peeked in during swipe
+    LaunchedEffect(Unit) {
+        IosAccessibilityService.instance?.dismissNotificationShade()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xE00A0A10))
+            .background(Color(0xF008080E))
+            .pointerInput(Unit) {
+                var dragY = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragY = 0f },
+                    onVerticalDrag = { _, delta -> dragY += delta },
+                    onDragEnd = {
+                        if (dragY < -80f) onDismiss()
+                    }
+                )
+            }
             .clickable { onDismiss() }
-            .padding(horizontal = 22.dp, vertical = 48.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 34.dp)
     ) {
         Column(
             modifier = Modifier
@@ -113,14 +133,13 @@ fun ControlCenterOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Connectivity Card
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .height(152.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0x99282830))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0x99282832))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.SpaceEvenly
                 ) {
@@ -160,28 +179,27 @@ fun ControlCenterOverlay(
                     }
                 }
 
-                // Media Player Card
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .height(152.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0x99282830))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0x99282832))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "Now Playing",
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = Color.White.copy(alpha = 0.65f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "Media Controls",
+                        text = "Media",
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Row(
@@ -223,124 +241,103 @@ fun ControlCenterOverlay(
                 }
             }
 
-            // Row 2: Brightness & Volume Sliders
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0x99282830))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Brightness6,
-                        contentDescription = "Brightness",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Slider(
-                        value = brightness,
-                        onValueChange = { value ->
-                            brightness = value
-                            if (!SystemControlHelper.setBrightnessFraction(context, value)) {
-                                PermissionManager.openWriteSettingsPermission(context)
-                            }
-                        },
-                        valueRange = 0.05f..1f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.VolumeUp,
-                        contentDescription = "Volume",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Slider(
-                        value = volume,
-                        onValueChange = { value ->
-                            volume = value
-                            SystemControlHelper.setMediaVolumeFraction(context, value)
-                        },
-                        valueRange = 0f..1f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Row 3: Quick Action Tiles
+            // Row 2: Left 2x2 Quick Tiles + Right Authentic iOS Vertical Brightness & Volume Pills
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                SquareControlTile(
-                    icon = if (flashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                    label = "Torch",
-                    active = flashlightOn,
-                    activeColor = IosBlue,
+                Column(
                     modifier = Modifier.weight(1f),
-                    onClick = {
-                        val next = !flashlightOn
-                        if (SystemControlHelper.toggleFlashlight(context, next)) {
-                            flashlightOn = next
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SquareControlTile(
+                            icon = if (flashlightOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                            label = "Torch",
+                            active = flashlightOn,
+                            activeColor = IosBlue,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val next = !flashlightOn
+                                if (SystemControlHelper.toggleFlashlight(context, next)) {
+                                    flashlightOn = next
+                                }
+                            }
+                        )
+                        SquareControlTile(
+                            icon = if (autoRotateOn) Icons.Rounded.ScreenRotation else Icons.Rounded.ScreenLockRotation,
+                            label = if (autoRotateOn) "Rotate" else "Locked",
+                            active = !autoRotateOn,
+                            activeColor = IosRed,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                autoRotateOn = SystemControlHelper.toggleAutoRotate(context)
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SquareControlTile(
+                            icon = Icons.Rounded.Lock,
+                            label = "Lock",
+                            active = false,
+                            activeColor = IosBlue,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onDismiss()
+                                SystemControlHelper.lockScreen(context)
+                            }
+                        )
+                        SquareControlTile(
+                            icon = Icons.Rounded.CameraAlt,
+                            label = "Camera",
+                            active = false,
+                            activeColor = IosBlue,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onDismiss()
+                                SystemControlHelper.openCamera(context)
+                            }
+                        )
+                    }
+                }
+
+                // Authentic iOS Vertical Pill Sliders (Brightness + Volume)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(168.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    IosVerticalSliderPill(
+                        value = brightness,
+                        icon = Icons.Rounded.Brightness6,
+                        modifier = Modifier.weight(1f),
+                        onValueChange = { next ->
+                            brightness = next
+                            if (!SystemControlHelper.setBrightnessFraction(context, next)) {
+                                PermissionManager.openWriteSettingsPermission(context)
+                            }
                         }
-                    }
-                )
-                SquareControlTile(
-                    icon = if (autoRotateOn) Icons.Rounded.ScreenRotation else Icons.Rounded.ScreenLockRotation,
-                    label = if (autoRotateOn) "Rotate" else "Locked",
-                    active = !autoRotateOn,
-                    activeColor = IosRed,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        autoRotateOn = SystemControlHelper.toggleAutoRotate(context)
-                    }
-                )
-                SquareControlTile(
-                    icon = Icons.Rounded.Lock,
-                    label = "Lock",
-                    active = false,
-                    activeColor = IosBlue,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onDismiss()
-                        SystemControlHelper.lockScreen(context)
-                    }
-                )
-                SquareControlTile(
-                    icon = Icons.Rounded.CameraAlt,
-                    label = "Camera",
-                    active = false,
-                    activeColor = IosBlue,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onDismiss()
-                        SystemControlHelper.openCamera(context)
-                    }
-                )
+                    )
+                    IosVerticalSliderPill(
+                        value = volume,
+                        icon = Icons.Rounded.VolumeUp,
+                        modifier = Modifier.weight(1f),
+                        onValueChange = { next ->
+                            volume = next
+                            SystemControlHelper.setMediaVolumeFraction(context, next)
+                        }
+                    )
+                }
             }
 
-            // Row 4: Settings & iOS Permissions Setup
+            // Row 3: Settings & iOS Permissions Setup
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -349,9 +346,9 @@ fun ControlCenterOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(54.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0x99282830))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0x99282832))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
                         .clickable {
                             onDismiss()
                             SystemControlHelper.openSystemSettings(context)
@@ -368,8 +365,8 @@ fun ControlCenterOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(54.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(IosBlue.copy(alpha = 0.85f))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(IosBlue.copy(alpha = 0.88f))
                         .clickable {
                             onDismiss()
                             onOpenPermissions()
@@ -383,6 +380,44 @@ fun ControlCenterOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun IosVerticalSliderPill(
+    value: Float,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onValueChange: (Float) -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color(0x99282832))
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(26.dp))
+            .pointerInput(value) {
+                detectVerticalDragGestures { _, dragAmount ->
+                    val delta = -dragAmount / size.height.toFloat().coerceAtLeast(1f)
+                    onValueChange((value + delta).coerceIn(0.05f, 1f))
+                }
+            },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(value.coerceIn(0.05f, 1f))
+                .background(Color.White.copy(alpha = 0.92f))
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (value > 0.22f) Color(0xFF1C1C1E) else Color.White,
+            modifier = Modifier
+                .padding(bottom = 16.dp)
+                .size(24.dp)
+        )
     }
 }
 
@@ -422,9 +457,9 @@ private fun SquareControlTile(
     Column(
         modifier = modifier
             .height(78.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (active) Color.White else Color(0x99282830))
-            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (active) Color.White else Color(0x99282832))
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
             .clickable { onClick() },
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally

@@ -34,6 +34,14 @@ class IosAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun dismissNotificationShade(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        } else {
+            false
+        }
+    }
+
     fun openNotificationsShade(): Boolean {
         return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
     }
