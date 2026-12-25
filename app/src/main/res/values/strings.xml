@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">iOS Launcher Pro</string>
+    <string name="device_admin_label">iOS Launcher Screen Lock Admin</string>
+    <string name="device_admin_description">Allows iOS Control Center and double-tap gesture to instantly lock your screen like an iPhone.</string>
+    <string name="accessibility_service_label">iOS Launcher System Gestures</string>
+    <string name="accessibility_service_description">Enables iOS Control Center actions, instant screen lock, recent apps, and notification shade gestures.</string>
+    <string name="notification_listener_label">iOS Dynamic Island Notifications</string>
+</resources>
