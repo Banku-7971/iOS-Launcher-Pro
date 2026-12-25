@@ -4,8 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -21,6 +23,8 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.banku.ioslauncher.data.LauncherPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,28 +42,65 @@ class DynamicIslandOverlayService : Service() {
     private var isExpanded = false
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
+    private val screenWakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON) {
+                val prefs = LauncherPrefs(applicationContext)
+                if (prefs.iosLockScreenEnabled) {
+                    val lockIntent = Intent(applicationContext, IosLockScreenActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    try {
+                        startActivity(lockIntent)
+                    } catch (_: Throwable) {
+                        // Ignore if blocked by OEM
+                    }
+                }
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         startAsForeground()
+        registerScreenReceiver()
         if (Settings.canDrawOverlays(this)) {
             attachIslandView()
             observeNotifications()
-        } else {
-            stopSelf()
         }
     }
 
     override fun onDestroy() {
+        instance = null
         serviceScope.cancel()
+        try {
+            unregisterReceiver(screenWakeReceiver)
+        } catch (_: Throwable) {
+            // Ignore
+        }
         try {
             rootView?.let { windowManager?.removeView(it) }
         } catch (_: Throwable) {
-            // View already detached
+            // Already detached
         }
         rootView = null
         super.onDestroy()
+    }
+
+    fun updateLauncherVisibility(launcherVisible: Boolean) {
+        rootView?.post {
+            val prefs = LauncherPrefs(applicationContext)
+            rootView?.visibility =
+                if (!launcherVisible && prefs.dynamicIslandOverlayEnabled) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun registerScreenReceiver() {
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        ContextCompat.registerReceiver(this, screenWakeReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun startAsForeground() {
@@ -67,7 +108,7 @@ class DynamicIslandOverlayService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             channelId,
-            "Dynamic Island Overlay",
+            "iOS System Services",
             NotificationManager.IMPORTANCE_MIN
         ).apply {
             setShowBadge(false)
@@ -76,8 +117,8 @@ class DynamicIslandOverlayService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("Dynamic Island Active")
-            .setContentText("Tap the top pill anytime for quick controls & alerts.")
+            .setContentTitle("iOS Launcher Pro Active")
+            .setContentText("Dynamic Island & iOS Lock Screen active.")
             .setOngoing(true)
             .setSilent(true)
             .build()
@@ -99,9 +140,10 @@ class DynamicIslandOverlayService : Service() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            visibility = if (isLauncherInForeground) View.GONE else View.VISIBLE
             setPadding(dp(16), dp(6), dp(16), dp(6))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#EE000000"))
+                setColor(Color.parseColor("#F2000000"))
                 cornerRadius = dp(24).toFloat()
                 setStroke(dp(1), Color.parseColor("#33FFFFFF"))
             }
@@ -175,7 +217,7 @@ class DynamicIslandOverlayService : Service() {
         try {
             windowManager?.addView(container, params)
         } catch (_: Throwable) {
-            stopSelf()
+            // Overlay unavailable
         }
     }
 
@@ -218,8 +260,18 @@ class DynamicIslandOverlayService : Service() {
     }
 
     companion object {
+        @Volatile
+        private var instance: DynamicIslandOverlayService? = null
+
+        @Volatile
+        private var isLauncherInForeground: Boolean = true
+
+        fun setLauncherActive(active: Boolean) {
+            isLauncherInForeground = active
+            instance?.updateLauncherVisibility(active)
+        }
+
         fun start(context: Context) {
-            if (!Settings.canDrawOverlays(context)) return
             val intent = Intent(context, DynamicIslandOverlayService::class.java)
             context.startForegroundService(intent)
         }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,12 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -50,7 +52,9 @@ import com.banku.ioslauncher.ui.theme.IosOrange
 fun PermissionSetupSheet(
     status: PermissionStatus,
     dynamicIslandOverlayEnabled: Boolean,
+    iosLockScreenEnabled: Boolean,
     onToggleDynamicIslandOverlay: (Boolean) -> Unit,
+    onToggleIosLockScreen: (Boolean) -> Unit,
     onRequestRuntimePermissions: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -59,8 +63,9 @@ fun PermissionSetupSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xEE0B0B10))
-            .padding(top = 44.dp, start = 18.dp, end = 18.dp, bottom = 24.dp)
+            .background(Color(0xF20B0B10))
+            .navigationBarsPadding()
+            .padding(top = 36.dp, start = 18.dp, end = 18.dp, bottom = 20.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -111,9 +116,30 @@ fun PermissionSetupSheet(
                 }
                 item {
                     PermissionRowCard(
+                        icon = Icons.Rounded.Keyboard,
+                        title = "iOS Keyboard Pro",
+                        subtitle = if (status.isIosKeyboardEnabled)
+                            "Enabled! Tap again to switch your active keyboard to iOS Keyboard Pro."
+                        else
+                            "Turn on iOS Keyboard Pro to get an iPhone keyboard in every app.",
+                        granted = status.isIosKeyboardEnabled,
+                        onClick = { PermissionManager.openKeyboardSettings(context) }
+                    )
+                }
+                item {
+                    PermissionRowCard(
+                        icon = Icons.Rounded.PhoneIphone,
+                        title = "Hide Android Back Button Bar",
+                        subtitle = "Open Settings → Gestures → Navigation mode → Gesture navigation.",
+                        granted = false,
+                        onClick = { PermissionManager.openGestureNavigationSettings(context) }
+                    )
+                }
+                item {
+                    PermissionRowCard(
                         icon = Icons.Rounded.Layers,
                         title = "Display Over Other Apps",
-                        subtitle = "Powers system-wide Dynamic Island & overlays across apps.",
+                        subtitle = "Powers system-wide Dynamic Island & iOS Lock Screen.",
                         granted = status.canDrawOverlays,
                         onClick = { PermissionManager.openOverlaySettings(context) }
                     )
@@ -121,19 +147,10 @@ fun PermissionSetupSheet(
                 item {
                     PermissionRowCard(
                         icon = Icons.Rounded.AccessibilityNew,
-                        title = "Accessibility Service",
-                        subtitle = "Enables iOS Control Center actions, instant screen lock & gestures.",
+                        title = "Accessibility Service (Lock & Shade)",
+                        subtitle = "Handles instant Screen Lock (keeps Face/Fingerprint) & auto-hides Moto shade.",
                         granted = status.isAccessibilityEnabled,
                         onClick = { PermissionManager.openAccessibilitySettings(context) }
-                    )
-                }
-                item {
-                    PermissionRowCard(
-                        icon = Icons.Rounded.AdminPanelSettings,
-                        title = "Device Administrator",
-                        subtitle = "Allows hardware-level screen locking from Control Center.",
-                        granted = status.isDeviceAdminEnabled,
-                        onClick = { PermissionManager.openDeviceAdminPrompt(context) }
                     )
                 }
                 item {
@@ -158,53 +175,76 @@ fun PermissionSetupSheet(
                     PermissionRowCard(
                         icon = Icons.Rounded.Security,
                         title = "Camera & Notification Permissions",
-                        subtitle = "Required for Control Center Flashlight & persistent Dynamic Island.",
+                        subtitle = "Required for Control Center Flashlight & background iOS services.",
                         granted = status.hasRuntimePermissions,
                         onClick = onRequestRuntimePermissions
                     )
                 }
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF1C1C22))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "System-Wide Dynamic Island",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Keep the interactive black pill floating over all apps.",
-                                color = Color.White.copy(alpha = 0.65f),
-                                fontSize = 12.sp
-                            )
+                    ToggleOptionCard(
+                        title = "iOS Lock Screen (Face ID + PIN)",
+                        subtitle = "Show iOS Lock Screen on wake and ask Face/Fingerprint first, then PIN.",
+                        checked = iosLockScreenEnabled,
+                        onCheckedChange = onToggleIosLockScreen
+                    )
+                }
+                item {
+                    ToggleOptionCard(
+                        title = "Dynamic Island in Other Apps",
+                        subtitle = "Float Dynamic Island over other apps (auto-hides on Home Screen).",
+                        checked = dynamicIslandOverlayEnabled && status.canDrawOverlays,
+                        onCheckedChange = { checked ->
+                            if (checked && !status.canDrawOverlays) {
+                                PermissionManager.openOverlaySettings(context)
+                            } else {
+                                onToggleDynamicIslandOverlay(checked)
+                            }
                         }
-                        Switch(
-                            checked = dynamicIslandOverlayEnabled && status.canDrawOverlays,
-                            onCheckedChange = { checked ->
-                                if (checked && !status.canDrawOverlays) {
-                                    PermissionManager.openOverlaySettings(context)
-                                } else {
-                                    onToggleDynamicIslandOverlay(checked)
-                                }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = IosGreen
-                            )
-                        )
-                    }
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ToggleOptionCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF1C1C22))
+            .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = IosGreen
+            )
+        )
     }
 }
 

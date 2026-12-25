@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
@@ -43,8 +47,7 @@ class AppRepository(private val context: Context) {
                 val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
                 val cacheKey = "$pkg/$act"
                 val iconBitmap = iconCache[cacheKey] ?: try {
-                    info.loadIcon(pm)
-                        .toBitmap(width = 144, height = 144)
+                    renderFullBleedIosBitmap(info.loadIcon(pm))
                         .asImageBitmap()
                         .also { iconCache[cacheKey] = it }
                 } catch (_: Throwable) {
@@ -61,6 +64,30 @@ class AppRepository(private val context: Context) {
             }
             .sortedBy { it.label.lowercase() }
             .toList()
+    }
+
+    /**
+     * Renders AdaptiveIconDrawable background + foreground full-bleed into a square bitmap
+     * so Android's circular mask doesn't leave dark gaps inside the iOS squircle.
+     */
+    private fun renderFullBleedIosBitmap(drawable: Drawable): Bitmap {
+        val size = 144
+        if (drawable is AdaptiveIconDrawable) {
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            // Expand bounds slightly so adaptive safe-zone padding fills edge-to-edge
+            val pad = (size * 0.16f).toInt()
+            drawable.background?.let { bg ->
+                bg.setBounds(-pad, -pad, size + pad, size + pad)
+                bg.draw(canvas)
+            }
+            drawable.foreground?.let { fg ->
+                fg.setBounds(-pad, -pad, size + pad, size + pad)
+                fg.draw(canvas)
+            }
+            return bitmap
+        }
+        return drawable.toBitmap(width = size, height = size)
     }
 
     fun pickDefaultDockApps(allApps: List<AppInfo>): List<AppInfo> {
@@ -80,7 +107,7 @@ class AppRepository(private val context: Context) {
         pickMatch(listOf("dialer", "phone", "telecom", "call"))
         pickMatch(listOf("messaging", "mms", "messages", "whatsapp", "telegram"))
         pickMatch(listOf("chrome", "browser", "firefox", "brave", "opera", "safari"))
-        pickMatch(listOf("camera", "opencamera", "gcam"))
+        pickMatch(listOf("camera", "motcamera", "opencamera", "gcam"))
 
         for (app in allApps) {
             if (picked.size >= 4) break
@@ -114,7 +141,7 @@ class AppRepository(private val context: Context) {
             }
             context.startActivity(intent)
         } catch (_: Throwable) {
-            // Ignore if system blocks uninstall intent
+            // Ignore
         }
     }
 
@@ -137,12 +164,12 @@ class AppRepository(private val context: Context) {
                 ApplicationInfo.CATEGORY_NEWS -> return AppCategory.UTILITIES
             }
         } catch (_: Throwable) {
-            // Fall through to keyword matching
+            // Fallback
         }
 
         val combined = "$packageName $label".lowercase()
         return when {
-            listOf("whatsapp", "instagram", "facebook", "snapchat", "telegram", "discord", "twitter", "x.", "messenger", "reddit", "threads", "message", "phone", "dialer", "contact").any { it in combined } ->
+            listOf("whatsapp", "instagram", "facebook", "snapchat", "telegram", "discord", "twitter", "messenger", "reddit", "threads", "message", "phone", "dialer", "contact").any { it in combined } ->
                 AppCategory.SOCIAL
             listOf("youtube", "spotify", "netflix", "music", "video", "gallery", "photos", "camera", "twitch", "prime", "hotstar", "jio", "mxplayer").any { it in combined } ->
                 AppCategory.ENTERTAINMENT

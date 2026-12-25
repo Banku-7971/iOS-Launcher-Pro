@@ -13,11 +13,11 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getBoolean("dynamic_island_overlay", true)
         set(value) = prefs.edit().putBoolean("dynamic_island_overlay", value).apply()
 
+    var iosLockScreenEnabled: Boolean
+        get() = prefs.getBoolean("ios_lock_screen_enabled", true)
+        set(value) = prefs.edit().putBoolean("ios_lock_screen_enabled", value).apply()
+
     var hasCompletedOnboarding: Boolean
         get() = prefs.getBoolean("completed_onboarding", false)
         set(value) = prefs.edit().putBoolean("completed_onboarding", value).apply()
-
-    var showIosStatusBar: Boolean
-        get() = prefs.getBoolean("show_ios_status_bar", true)
-        set(value) = prefs.edit().putBoolean("show_ios_status_bar", value).apply()
 }

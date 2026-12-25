@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,18 +24,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -60,7 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.banku.ioslauncher.model.AppInfo
 import com.banku.ioslauncher.model.NotificationItem
+import com.banku.ioslauncher.system.IosAccessibilityService
 import com.banku.ioslauncher.system.PermissionStatus
+import com.banku.ioslauncher.ui.components.AppIconContent
 import com.banku.ioslauncher.ui.components.AppLibraryPage
 import com.banku.ioslauncher.ui.components.ControlCenterOverlay
 import com.banku.ioslauncher.ui.components.IosHomeWidgetsRow
@@ -69,7 +67,6 @@ import com.banku.ioslauncher.ui.components.IosStatusBar
 import com.banku.ioslauncher.ui.components.IosWallpaperBackground
 import com.banku.ioslauncher.ui.components.PermissionSetupSheet
 import com.banku.ioslauncher.ui.components.SpotlightSearchOverlay
-import com.banku.ioslauncher.ui.theme.IosBlue
 
 @Composable
 fun LauncherScreen(
@@ -79,10 +76,12 @@ fun LauncherScreen(
     permissionStatus: PermissionStatus,
     wallpaperIndex: Int,
     dynamicIslandOverlayEnabled: Boolean,
+    iosLockScreenEnabled: Boolean,
     showPermissionSheet: Boolean,
     onDismissPermissionSheet: () -> Unit,
     onOpenPermissionSheet: () -> Unit,
     onToggleDynamicIslandOverlay: (Boolean) -> Unit,
+    onToggleIosLockScreen: (Boolean) -> Unit,
     onRequestRuntimePermissions: () -> Unit,
     onCycleWallpaper: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
@@ -93,13 +92,11 @@ fun LauncherScreen(
     var showLockScreen by remember { mutableStateOf(false) }
     var jiggleMode by remember { mutableStateOf(false) }
 
-    // Exclude dock apps from home pages so icons aren't duplicated
     val dockPackages = remember(dockApps) { dockApps.map { it.packageName }.toSet() }
     val gridApps = remember(allApps, dockPackages) {
         allApps.filterNot { it.packageName in dockPackages }
     }
 
-    // Page 0 has widgets (12 apps), subsequent pages hold 20 apps each
     val homePages = remember(gridApps) {
         val pages = mutableListOf<List<AppInfo>>()
         val firstPageCount = 12
@@ -111,7 +108,6 @@ fun LauncherScreen(
         pages
     }
 
-    // Total pages = homePages + 1 App Library page at the end
     val totalPageCount = homePages.size + 1
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPageCount })
     val isAppLibraryPage = pagerState.currentPage == homePages.size
@@ -144,7 +140,7 @@ fun LauncherScreen(
                     onDragEnd = {
                         if (totalDrag > 75f) {
                             if (startX > size.width * 0.55f) {
-                                com.banku.ioslauncher.system.IosAccessibilityService.instance?.dismissNotificationShade()
+                                IosAccessibilityService.instance?.dismissNotificationShade()
                                 showControlCenter = true
                             } else {
                                 showSpotlight = true
@@ -159,18 +155,18 @@ fun LauncherScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 8.dp)
-                .navigationBarsPadding()
+                .padding(top = 8.dp, bottom = 10.dp)
         ) {
-            // Top iOS Status Bar + Dynamic Island Pill
             IosStatusBar(
                 latestNotification = notifications.firstOrNull(),
-                onOpenControlCenter = { showControlCenter = true },
+                onOpenControlCenter = {
+                    IosAccessibilityService.instance?.dismissNotificationShade()
+                    showControlCenter = true
+                },
                 onOpenLockScreen = { showLockScreen = true },
                 onTapDynamicIsland = { showControlCenter = true }
             )
 
-            // Jiggle Mode Top Bar
             if (jiggleMode) {
                 Row(
                     modifier = Modifier
@@ -192,7 +188,6 @@ fun LauncherScreen(
                 }
             }
 
-            // Horizontal Sliding iOS Pages + App Library
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -266,20 +261,17 @@ fun LauncherScreen(
                 }
             }
 
-            // Bottom Area: Search / Page Indicator Pill + Frosted Glass iOS Dock
             if (!isAppLibraryPage) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // iOS Search Pill & Page Dots
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.2f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(16.dp))
                             .clickable { showSpotlight = true }
                             .padding(horizontal = 12.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +311,7 @@ fun LauncherScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp)
                             .clip(RoundedCornerShape(30.dp))
-                            .background(Color(0x4DFFFFFF))
+                            .background(Color(0x47FFFFFF))
                             .border(0.75.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(30.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -341,9 +333,23 @@ fun LauncherScreen(
                     }
                 }
             }
+
+            // Authentic iPhone Home Indicator Pill (replaces Android 3-button bar)
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(134.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.White.copy(alpha = 0.88f))
+                )
+            }
         }
 
-        // Control Center Overlay
         AnimatedVisibility(
             visible = showControlCenter,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 4 },
@@ -358,7 +364,6 @@ fun LauncherScreen(
             )
         }
 
-        // Spotlight Search Overlay
         AnimatedVisibility(
             visible = showSpotlight,
             enter = fadeIn(tween(180)),
@@ -371,7 +376,6 @@ fun LauncherScreen(
             )
         }
 
-        // iOS Lock Screen Overlay
         AnimatedVisibility(
             visible = showLockScreen,
             enter = fadeIn(tween(200)),
@@ -384,7 +388,6 @@ fun LauncherScreen(
             )
         }
 
-        // Guided All-Permissions Setup Sheet
         AnimatedVisibility(
             visible = showPermissionSheet,
             enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 3 },
@@ -393,7 +396,9 @@ fun LauncherScreen(
             PermissionSetupSheet(
                 status = permissionStatus,
                 dynamicIslandOverlayEnabled = dynamicIslandOverlayEnabled,
+                iosLockScreenEnabled = iosLockScreenEnabled,
                 onToggleDynamicIslandOverlay = onToggleDynamicIslandOverlay,
+                onToggleIosLockScreen = onToggleIosLockScreen,
                 onRequestRuntimePermissions = onRequestRuntimePermissions,
                 onDismiss = onDismissPermissionSheet
             )
@@ -425,30 +430,15 @@ private fun IosAppIconTile(
             )
     ) {
         Box(contentAlignment = Alignment.TopStart) {
-            // iOS Squircle Icon Mask
+            // Exact iOS continuous squircle proportion (~23% radius)
             Box(
                 modifier = Modifier
                     .size(58.dp)
-                    .shadow(6.dp, RoundedCornerShape(16.dp), clip = false)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp)),
+                    .shadow(6.dp, RoundedCornerShape(percent = 23), clip = false)
+                    .clip(RoundedCornerShape(percent = 23)),
                 contentAlignment = Alignment.Center
             ) {
-                if (app.icon != null) {
-                    Image(
-                        bitmap = app.icon,
-                        contentDescription = app.label,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Apps,
-                        contentDescription = app.label,
-                        tint = IosBlue,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
+                AppIconContent(app = app)
             }
 
             if (jiggleMode) {

@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -15,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -25,6 +28,7 @@ import com.banku.ioslauncher.model.AppInfo
 import com.banku.ioslauncher.system.DynamicIslandOverlayService
 import com.banku.ioslauncher.system.IosNotificationListenerService
 import com.banku.ioslauncher.system.PermissionManager
+import com.banku.ioslauncher.system.PermissionStatus
 import com.banku.ioslauncher.ui.LauncherScreen
 import com.banku.ioslauncher.ui.components.IosWallpapers
 import com.banku.ioslauncher.ui.theme.IosLauncherTheme
@@ -38,18 +42,19 @@ class MainActivity : ComponentActivity() {
     private var allApps by mutableStateOf<List<AppInfo>>(emptyList())
     private var dockApps by mutableStateOf<List<AppInfo>>(emptyList())
     private var permissionStatus by mutableStateOf(
-        com.banku.ioslauncher.system.PermissionStatus(
+        PermissionStatus(
             isDefaultHome = false,
             canDrawOverlays = false,
             isAccessibilityEnabled = false,
-            isDeviceAdminEnabled = false,
             isNotificationAccessEnabled = false,
             canWriteSettings = false,
+            isIosKeyboardEnabled = false,
             hasRuntimePermissions = false
         )
     )
     private var wallpaperIndex by mutableIntStateOf(0)
     private var dynamicIslandOverlayEnabled by mutableStateOf(true)
+    private var iosLockScreenEnabled by mutableStateOf(true)
     private var showPermissionSheet by mutableStateOf(false)
 
     private val runtimePermissionLauncher = registerForActivityResult(
@@ -73,9 +78,9 @@ class MainActivity : ComponentActivity() {
         prefs = LauncherPrefs(applicationContext)
         wallpaperIndex = prefs.wallpaperIndex
         dynamicIslandOverlayEnabled = prefs.dynamicIslandOverlayEnabled
+        iosLockScreenEnabled = prefs.iosLockScreenEnabled
         showPermissionSheet = !prefs.hasCompletedOnboarding
 
-        // Keep user inside the iOS home screen when pressing Back
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (showPermissionSheet) {
@@ -100,6 +105,7 @@ class MainActivity : ComponentActivity() {
                     permissionStatus = permissionStatus,
                     wallpaperIndex = wallpaperIndex,
                     dynamicIslandOverlayEnabled = dynamicIslandOverlayEnabled,
+                    iosLockScreenEnabled = iosLockScreenEnabled,
                     showPermissionSheet = showPermissionSheet,
                     onDismissPermissionSheet = {
                         showPermissionSheet = false
@@ -112,7 +118,16 @@ class MainActivity : ComponentActivity() {
                     onToggleDynamicIslandOverlay = { enabled ->
                         dynamicIslandOverlayEnabled = enabled
                         prefs.dynamicIslandOverlayEnabled = enabled
-                        if (enabled && permissionStatus.canDrawOverlays) {
+                        if (enabled || iosLockScreenEnabled) {
+                            DynamicIslandOverlayService.start(this)
+                        } else {
+                            DynamicIslandOverlayService.stop(this)
+                        }
+                    },
+                    onToggleIosLockScreen = { enabled ->
+                        iosLockScreenEnabled = enabled
+                        prefs.iosLockScreenEnabled = enabled
+                        if (enabled || dynamicIslandOverlayEnabled) {
                             DynamicIslandOverlayService.start(this)
                         } else {
                             DynamicIslandOverlayService.stop(this)
@@ -135,7 +150,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemBarsImmersively()
+        DynamicIslandOverlayService.setLauncherActive(true)
         refreshPermissionsAndServices()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        DynamicIslandOverlayService.setLauncherActive(false)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -149,21 +170,21 @@ class MainActivity : ComponentActivity() {
         try {
             unregisterReceiver(packageChangeReceiver)
         } catch (_: Throwable) {
-            // Receiver not registered
+            // Ignore
         }
         super.onDestroy()
     }
 
     private fun hideSystemBarsImmersively() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
-                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun reloadApps() {
@@ -177,7 +198,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshPermissionsAndServices() {
         val status = PermissionManager.getStatus(this)
         permissionStatus = status
-        if (dynamicIslandOverlayEnabled && status.canDrawOverlays) {
+        if ((dynamicIslandOverlayEnabled && status.canDrawOverlays) || iosLockScreenEnabled) {
             DynamicIslandOverlayService.start(this)
         }
     }
@@ -189,11 +210,11 @@ class MainActivity : ComponentActivity() {
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
-        androidx.core.content.ContextCompat.registerReceiver(
+        ContextCompat.registerReceiver(
             this,
             packageChangeReceiver,
             filter,
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            ContextCompat.RECEIVER_EXPORTED
         )
     }
 }

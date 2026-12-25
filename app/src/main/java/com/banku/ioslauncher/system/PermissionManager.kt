@@ -1,23 +1,22 @@
 package com.banku.ioslauncher.system
 
 import android.Manifest
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 
 data class PermissionStatus(
     val isDefaultHome: Boolean,
     val canDrawOverlays: Boolean,
     val isAccessibilityEnabled: Boolean,
-    val isDeviceAdminEnabled: Boolean,
     val isNotificationAccessEnabled: Boolean,
     val canWriteSettings: Boolean,
+    val isIosKeyboardEnabled: Boolean,
     val hasRuntimePermissions: Boolean
 ) {
     val grantedCount: Int
@@ -25,9 +24,9 @@ data class PermissionStatus(
             isDefaultHome,
             canDrawOverlays,
             isAccessibilityEnabled,
-            isDeviceAdminEnabled,
             isNotificationAccessEnabled,
             canWriteSettings,
+            isIosKeyboardEnabled,
             hasRuntimePermissions
         ).count { it }
 
@@ -41,9 +40,9 @@ object PermissionManager {
             isDefaultHome = isDefaultLauncher(context),
             canDrawOverlays = Settings.canDrawOverlays(context),
             isAccessibilityEnabled = isAccessibilityServiceEnabled(context),
-            isDeviceAdminEnabled = isDeviceAdminActive(context),
             isNotificationAccessEnabled = isNotificationListenerEnabled(context),
             canWriteSettings = Settings.System.canWrite(context),
+            isIosKeyboardEnabled = isIosKeyboardEnabled(context),
             hasRuntimePermissions = hasAllRuntimePermissions(context)
         )
     }
@@ -53,7 +52,10 @@ object PermissionManager {
             addCategory(Intent.CATEGORY_HOME)
         }
         val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+            context.packageManager.resolveActivity(
+                intent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
         } else {
             @Suppress("DEPRECATION")
             context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
@@ -74,19 +76,18 @@ object PermissionManager {
         }
     }
 
-    fun isDeviceAdminActive(context: Context): Boolean {
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
-            ?: return false
-        val admin = ComponentName(context, IosDeviceAdminReceiver::class.java)
-        return dpm.isAdminActive(admin)
-    }
-
     fun isNotificationListenerEnabled(context: Context): Boolean {
         val listeners = Settings.Secure.getString(
             context.contentResolver,
             "enabled_notification_listeners"
         ).orEmpty()
         return listeners.contains(context.packageName)
+    }
+
+    fun isIosKeyboardEnabled(context: Context): Boolean {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            ?: return false
+        return imm.enabledInputMethodList.any { it.packageName == context.packageName }
     }
 
     fun hasAllRuntimePermissions(context: Context): Boolean {
@@ -115,27 +116,14 @@ object PermissionManager {
     }
 
     fun openOverlaySettings(context: Context) {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${context.packageName}")
+        launchSafe(
+            context,
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
         )
-        launchSafe(context, intent)
     }
 
     fun openAccessibilitySettings(context: Context) {
         launchSafe(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-    }
-
-    fun openDeviceAdminPrompt(context: Context) {
-        val admin = ComponentName(context, IosDeviceAdminReceiver::class.java)
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-            putExtra(
-                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Enable Screen Lock Admin so iOS Control Center and double-tap can lock your phone instantly."
-            )
-        }
-        launchSafe(context, intent)
     }
 
     fun openNotificationListenerSettings(context: Context) {
@@ -143,11 +131,23 @@ object PermissionManager {
     }
 
     fun openWriteSettingsPermission(context: Context) {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_WRITE_SETTINGS,
-            Uri.parse("package:${context.packageName}")
+        launchSafe(
+            context,
+            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
         )
-        launchSafe(context, intent)
+    }
+
+    fun openKeyboardSettings(context: Context) {
+        if (isIosKeyboardEnabled(context)) {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+        } else {
+            launchSafe(context, Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+    }
+
+    fun openGestureNavigationSettings(context: Context) {
+        launchSafe(context, Intent(Settings.ACTION_SETTINGS))
     }
 
     private fun launchSafe(context: Context, intent: Intent) {

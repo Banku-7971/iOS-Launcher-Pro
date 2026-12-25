@@ -13,6 +13,7 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Foreground overlay service & notifications -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -56,7 +57,31 @@
             </intent-filter>
         </activity>
 
-        <!-- Device Admin Receiver for instant iOS-style screen lock -->
+        <!-- Full-screen iOS Lock Screen Activity with Face/Fingerprint + PIN -->
+        <activity
+            android:name=".system.IosLockScreenActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:turnScreenOn="true" />
+
+        <!-- System-wide iOS Keyboard (InputMethodService) -->
+        <service
+            android:name=".system.IosKeyboardService"
+            android:exported="true"
+            android:label="iOS Keyboard Pro"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/ios_keyboard_method" />
+        </service>
+
+        <!-- Device Admin Receiver for legacy screen lock fallback -->
         <receiver
             android:name=".system.IosDeviceAdminReceiver"
             android:exported="true"
@@ -70,7 +95,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Accessibility Service for system actions (Lock, Home, Recents, Notifications) -->
+        <!-- Accessibility Service for system actions -->
         <service
             android:name=".system.IosAccessibilityService"
             android:exported="true"
@@ -95,14 +120,14 @@
             </intent-filter>
         </service>
 
-        <!-- Persistent Dynamic Island system-wide overlay -->
+        <!-- Persistent Dynamic Island & Lock Screen Wake Monitor Service -->
         <service
             android:name=".system.DynamicIslandOverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Provides a persistent iOS-style Dynamic Island status overlay on top of apps." />
+                android:value="Provides a persistent iOS-style Dynamic Island status overlay and lock screen wake monitor." />
         </service>
 
     </application>
